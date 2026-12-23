@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/attribute"
@@ -15,12 +16,16 @@ import (
 )
 
 // Producer writes to Kafka. The client is idempotent by default: the broker drops a batch it has
-// already written, so a network retry can neither duplicate nor reorder messages of a partition.
+// already written, so its own network retries can neither duplicate nor reorder messages.
 type Producer struct{ client *kgo.Client }
 
 func NewProducer(connection Connection) (*Producer, error) {
 	client, err := kgo.NewClient(append(connection.options(),
 		kgo.RequiredAcks(kgo.AllISRAcks()),
+		// Without this the client waits for a broker that has gone quiet for as long as it takes,
+		// whatever the context says, and the relay would hold the lock of all instances meanwhile.
+		// The price is a second copy when the lost batch had arrived; the inbox drops it.
+		kgo.AllowIdempotentProduceCancellation(),
 		// The same key has to reach the same partition from every implementation of a service, or
 		// two events of one order could end up in different partitions while both are running.
 		kgo.RecordPartitioner(kgo.StickyKeyPartitioner(nil)),
@@ -66,8 +71,12 @@ func (p *Producer) Publish(ctx context.Context, messages []outbox.Message) error
 	return results.FirstErr()
 }
 
+const deadLetterTimeout = 5 * time.Second
+
 // deadLetter keeps the message as it came and says why it could not be handled.
 func (p *Producer) deadLetter(ctx context.Context, group string, record *kgo.Record, cause error, attempts int) error {
+	ctx, cancel := context.WithTimeout(ctx, deadLetterTimeout)
+	defer cancel()
 	reason := []rune(cause.Error())
 	return p.client.ProduceSync(ctx, &kgo.Record{
 		Topic: contract.DeadLetterTopic(record.Topic),

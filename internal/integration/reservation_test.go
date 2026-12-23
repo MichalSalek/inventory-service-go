@@ -125,7 +125,7 @@ func TestAppliesEveryMessageOnce(t *testing.T) {
 	}
 	cancelled := uuid.NewV4().String()
 	for _, message := range []string{cancelled, cancelled, uuid.NewV4().String()} {
-		if err := service.Release(t.Context(), message, order.OrderID); err != nil {
+		if _, err := service.Release(t.Context(), message, order.OrderID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -152,6 +152,35 @@ func TestSaysWhyAnOrderWasRejected(t *testing.T) {
 			WHERE payload->>'key' = $1`, order.OrderID).Scan(&got)
 		if err != nil || got != string(want) {
 			t.Errorf("%s: got %q, %v, want %s", sku, got, err, want)
+		}
+	}
+}
+
+func TestWakesTheRelayOnlyAfterACommittedEvent(t *testing.T) {
+	stock(t, "woken", 1)
+	calls := 0
+	service := reservation.New(pool, func() { calls++ })
+	order := newOrder(contract.Item{SKU: "woken", Quantity: 1})
+	event := func(data any) contract.Event {
+		return contract.Event{Envelope: contract.Envelope{ID: uuid.NewV4().String()}, Data: data}
+	}
+	placed := event(order)
+	for _, step := range []struct {
+		name  string
+		event contract.Event
+		want  int
+	}{
+		{"an order", placed, 1},
+		{"the same order again", placed, 1},
+		{"an order that is refused", event(newOrder(contract.Item{SKU: "woken", Quantity: 1})), 2},
+		{"a confirmation, which has no answer", event(contract.OrderConfirmedPayload{OrderID: order.OrderID}), 2},
+		{"a cancellation that comes too late", event(contract.OrderCancelledPayload{OrderID: order.OrderID}), 2},
+	} {
+		if err := service.Handle(t.Context(), step.event); err != nil {
+			t.Fatal(err)
+		}
+		if calls != step.want {
+			t.Errorf("after %s: woken %d times, want %d", step.name, calls, step.want)
 		}
 	}
 }

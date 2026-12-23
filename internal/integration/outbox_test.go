@@ -138,7 +138,7 @@ func TestPrunesOnlyWhatNobodyNeedsAnyMore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := outbox.Prune(t.Context(), pool); err != nil {
+	if err := outbox.Prune(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
 	left := func(query, id string) (found bool) {

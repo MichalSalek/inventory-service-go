@@ -79,6 +79,9 @@ func NewConsumer(connection Connection, dlq *Producer, config ConsumerConfig, ha
 		// A crashed member keeps its partitions until the session times out.
 		kgo.SessionTimeout(10*time.Second),
 		kgo.HeartbeatInterval(3*time.Second),
+		// A partition can change hands only between a poll and the next one. Otherwise messages polled
+		// before a rebalance could reach the worker started after it, ahead of older ones.
+		kgo.BlockRebalanceOnPoll(),
 		// Offsets are committed in the background, but only of messages that were handled.
 		kgo.AutoCommitMarks(),
 		kgo.OnPartitionsAssigned(c.onAssigned),
@@ -95,7 +98,9 @@ func (c *Consumer) Ready() bool { return c.assigned.Load() }
 func (c *Consumer) Start(ctx context.Context) {
 	ctx, c.cancel = context.WithCancel(ctx)
 	c.polling.Go(func() {
+		defer c.client.AllowRebalance()
 		for {
+			c.client.AllowRebalance()
 			fetches := c.client.PollFetches(ctx)
 			if fetches.IsClientClosed() || ctx.Err() != nil {
 				return
@@ -107,7 +112,7 @@ func (c *Consumer) Start(ctx context.Context) {
 				c.mu.Lock()
 				w := c.workers[partition{records.Topic, records.Partition}]
 				c.mu.Unlock()
-				// No worker: the partition was taken away after the poll; its new owner reads it.
+				// No worker: the partition is not ours; its owner reads it.
 				if w != nil {
 					w.push(records.Records)
 				}

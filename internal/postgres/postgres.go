@@ -35,9 +35,10 @@ func InTransaction(ctx context.Context, pool *pgxpool.Pool, fn func(context.Cont
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return fn(ctx, tx) })
 }
 
-// SQLSTATE: connection exceptions, operator intervention (shutdown, crash recovery), too many
-// connections, serialization failure, deadlock.
-var transientStates = regexp.MustCompile(`^(08...|57P0[1-3]|53300|40001|40P01)$`)
+// SQLSTATE: connection exceptions, a login or a database that is not there yet, operator
+// intervention (shutdown, crash recovery), no disk, memory or connections left, a read-only server
+// after a failover, serialization failure, deadlock.
+var transientStates = regexp.MustCompile(`^(08...|28...|3D000|53...|57P0[1-3]|25006|40001|40P01)$`)
 
 // IsTransient reports an error that says "the database is not there right now", as opposed to "this
 // message cannot be handled". A transient error is retried until it passes: sending a compensation

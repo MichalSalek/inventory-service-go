@@ -88,8 +88,10 @@ func TestServesAnswersAndStopsWithNothingLeftBehind(t *testing.T) {
 	// Orders are still arriving when the service is told to stop. Whatever it has accepted must
 	// leave the outbox before the process ends, or stay unread for the next instance.
 	const orders = 40
+	mine := map[string]bool{}
 	for range orders {
 		order := newOrder(contract.Item{SKU: "service-item", Quantity: 1})
+		mine[order.OrderID] = true
 		payload, err := json.Marshal(order)
 		if err != nil {
 			t.Fatal(err)
@@ -117,11 +119,18 @@ func TestServesAnswersAndStopsWithNothingLeftBehind(t *testing.T) {
 	if left := available(t, "service-item"); left != 0 {
 		t.Errorf("%d units left, want 0", left)
 	}
-	outcomes := map[string]int{}
-	for _, r := range read(t, contract.InventoryTopic, orders) {
-		outcomes[header(r, "event-type")]++
+	var published int64
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_event WHERE topic = $1 AND published_at IS NOT NULL`,
+		contract.InventoryTopic).Scan(&published); err != nil {
+		t.Fatal(err)
 	}
-	if outcomes["InventoryReserved@1"] < 7 || outcomes["InventoryRejected@1"] < orders-7 {
+	outcomes := map[string]int{}
+	for _, r := range read(t, contract.InventoryTopic, int(published)) {
+		if mine[string(r.Key)] {
+			outcomes[header(r, "event-type")]++
+		}
+	}
+	if outcomes["InventoryReserved@1"] != 7 || outcomes["InventoryRejected@1"] != orders-7 {
 		t.Errorf("published %v", outcomes)
 	}
 }

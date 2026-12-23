@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/MichalSalek/inventory-service-go/internal/config"
 	"github.com/MichalSalek/inventory-service-go/internal/contract"
 	"github.com/MichalSalek/inventory-service-go/internal/httpapi"
@@ -84,8 +82,14 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 	defer stopRelay()
 	var jobsDone, relayDone sync.WaitGroup
 	relayDone.Go(func() { relay.Run(relaying) })
-	jobsDone.Go(func() { every(jobs, pruneEvery, func() { report(log, "prune", prune(background, pool)) }) })
-	jobsDone.Go(func() { every(jobs, measureEvery, func() { report(log, "measure", outbox.Measure(background, pool)) }) })
+	jobsDone.Go(func() { every(jobs, pruneEvery, func() { report(log, "prune", outbox.Prune(background, pool)) }) })
+	jobsDone.Go(func() {
+		every(jobs, measureEvery, func() {
+			measuring, cancel := context.WithTimeout(jobs, measureEvery)
+			defer cancel()
+			report(log, "measure", outbox.Measure(measuring, pool))
+		})
+	})
 	consumer.Start(background)
 
 	failed := make(chan error, 1)
@@ -101,6 +105,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 	defer cancel()
 	if stopErr := server.Shutdown(draining); stopErr != nil {
 		log.Warn("requests cut off", "error", stopErr)
+		_ = server.Close()
 	}
 	consumer.Stop()
 	stopJobs()
@@ -115,11 +120,6 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
-	return err
-}
-
-func prune(ctx context.Context, pool *pgxpool.Pool) error {
-	_, _, err := outbox.Prune(ctx, pool)
 	return err
 }
 

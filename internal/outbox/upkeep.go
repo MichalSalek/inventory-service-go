@@ -26,7 +26,7 @@ const (
 
 // Prune deletes old rows in batches, each in its own short transaction, unless another instance is
 // already doing it.
-func Prune(ctx context.Context, pool *pgxpool.Pool) (outbox, inbox int64, err error) {
+func Prune(ctx context.Context, pool *pgxpool.Pool) error {
 	for range pruneBatches {
 		var fromOutbox, fromInbox int64
 		err := postgres.InTransaction(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
@@ -48,15 +48,13 @@ func Prune(ctx context.Context, pool *pgxpool.Pool) (outbox, inbox int64, err er
 			return err
 		})
 		if err != nil {
-			return outbox, inbox, err
+			return err
 		}
-		outbox += fromOutbox
-		inbox += fromInbox
 		if fromOutbox < pruneBatch && fromInbox < pruneBatch {
 			break
 		}
 	}
-	return outbox, inbox, nil
+	return nil
 }
 
 // Measure sets the gauges of the backlog the relay has not published yet.

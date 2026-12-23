@@ -2,7 +2,8 @@ name: platform
 
 # The claim of the README, checked on a cluster: the platform starts with its TypeScript inventory
 # on kind, and a rolling update puts this service in its place, and back, while orders keep coming.
-# The platform's own script then checks every order, every payment and the stock.
+# The platform's own script then checks every order, every payment and the stock. A runner of a
+# private repository has too little disk for the cluster, so the job waits for a public one.
 on:
   push:
     branches: [main]
@@ -15,6 +16,7 @@ concurrency: { group: platform, cancel-in-progress: true }
 
 jobs:
   replace:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

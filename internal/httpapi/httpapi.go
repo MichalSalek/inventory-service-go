@@ -154,7 +154,7 @@ func (a *api) broken(w http.ResponseWriter, r *http.Request, err error) {
 
 func pathSKU(w http.ResponseWriter, r *http.Request) (string, bool) {
 	sku := r.PathValue("sku")
-	if n := utf8.RuneCountInString(sku); n < 1 || n > 64 {
+	if n := utf8.RuneCountInString(sku); n < 1 || n > 64 || !utf8.ValidString(sku) {
 		fail(w, http.StatusBadRequest, "sku must have 1 to 64 characters")
 		return "", false
 	}
@@ -164,7 +164,8 @@ func pathSKU(w http.ResponseWriter, r *http.Request) (string, bool) {
 func answer(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, body, jsontext.EscapeForHTML(false))
+	// A path in a 404 may hold bytes that are not text.
+	_ = json.MarshalWrite(w, body, jsontext.EscapeForHTML(false), jsontext.AllowInvalidUTF8(true))
 }
 
 func fail(w http.ResponseWriter, status int, message string) {

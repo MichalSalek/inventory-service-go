@@ -27,21 +27,25 @@ type Service struct {
 // New returns a service that calls wake after every commit that wrote an event to the outbox.
 func New(pool *pgxpool.Pool, wake func()) *Service { return &Service{pool, wake} }
 
-// Handle applies one event. Events of the platform that do not concern the stock are ignored.
+// Handle applies one event.
 func (s *Service) Handle(ctx context.Context, event contract.Event) error {
 	switch data := event.Data.(type) {
 	case contract.OrderPlacedPayload:
-		_, err := s.Reserve(ctx, event.ID, data)
-		s.wake()
+		outcome, err := s.Reserve(ctx, event.ID, data)
+		if err == nil && outcome != Duplicate {
+			s.wake()
+		}
 		return err
 	case contract.OrderCancelledPayload:
-		err := s.Release(ctx, event.ID, data.OrderID)
-		s.wake()
+		released, err := s.Release(ctx, event.ID, data.OrderID)
+		if released {
+			s.wake()
+		}
 		return err
 	case contract.OrderConfirmedPayload:
 		return s.Commit(ctx, event.ID, data.OrderID)
 	default:
-		return nil
+		return fmt.Errorf("%w: no handler for %s", contract.ErrContract, event.Kind())
 	}
 }
 
@@ -113,9 +117,9 @@ func (s *Service) reject(ctx context.Context, messageID, orderID string, items [
 }
 
 // Release gives the stock back. It touches only a RESERVED row, so it is safe to run twice and
-// harmless for an order whose stock was never taken.
-func (s *Service) Release(ctx context.Context, messageID, orderID string) error {
-	return postgres.InTransaction(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+// harmless for an order whose stock was never taken. It reports whether there was stock to return.
+func (s *Service) Release(ctx context.Context, messageID, orderID string) (released bool, err error) {
+	err = postgres.InTransaction(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		if fresh, err := outbox.Claim(ctx, tx, consumer, messageID); err != nil || !fresh {
 			return err
 		}
@@ -137,8 +141,10 @@ func (s *Service) Release(ctx context.Context, messageID, orderID string) error 
 				return err
 			}
 		}
+		released = true
 		return announce(ctx, tx, contract.InventoryReleased, orderID, contract.InventoryReleasedPayload{OrderID: orderID})
 	})
+	return released && err == nil, err
 }
 
 // Commit makes a reservation final once the order is paid.

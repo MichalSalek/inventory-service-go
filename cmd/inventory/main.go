@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -44,7 +43,14 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		return errors.Join(service.Run(ctx, c, log), stopTracing(context.WithoutCancel(ctx)))
+		err = service.Run(ctx, c, log)
+		// The last spans are worth a moment, not the grace period of the pod.
+		flushing, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if traceErr := stopTracing(flushing); traceErr != nil {
+			log.Warn("some spans were not exported", "error", traceErr)
+		}
+		return err
 	case args[0] == "migrate":
 		return migrate(ctx, c, log)
 	case args[0] == "healthcheck":
