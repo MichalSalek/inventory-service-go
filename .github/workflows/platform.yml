@@ -7,7 +7,7 @@ name: platform
 on:
   push:
     branches: [main]
-    paths: [cmd/**, internal/**, Dockerfile, go.mod, .github/workflows/platform.yml]
+    paths: [cmd/**, internal/**, scripts/**, Dockerfile, go.mod, .github/workflows/platform.yml]
   workflow_dispatch:
 
 permissions: { contents: read }

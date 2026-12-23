@@ -29,6 +29,9 @@ type ConsumerConfig struct {
 
 const (
 	maxBackoff = 5 * time.Second
+	// For the last commit and for leaving the group each. A broker that is away must not use up the
+	// time the platform gives a service to stop.
+	goodbyeTimeout = 3 * time.Second
 	// Records waiting for one partition before the client stops fetching more of it.
 	highWater = 2_000
 	lowWater  = 500
@@ -126,7 +129,11 @@ func (c *Consumer) Stop() {
 	c.assigned.Store(false)
 	c.cancel()
 	c.polling.Wait()
-	c.client.LeaveGroup() // ends in onRevoked
+	leaving, cancel := context.WithTimeout(context.Background(), goodbyeTimeout)
+	defer cancel()
+	if err := c.client.LeaveGroupContext(leaving); err != nil { // calls onRevoked
+		c.log.Warn("left without a goodbye, the group waits for the session to time out", "error", err)
+	}
 	c.client.Close()
 }
 
@@ -143,6 +150,8 @@ func (c *Consumer) onAssigned(ctx context.Context, client *kgo.Client, added map
 
 func (c *Consumer) onRevoked(ctx context.Context, client *kgo.Client, revoked map[string][]int32) {
 	c.stopWorkers(revoked)
+	ctx, cancel := context.WithTimeout(ctx, goodbyeTimeout)
+	defer cancel()
 	if err := client.CommitMarkedOffsets(ctx); err != nil {
 		c.log.Warn("offsets not committed, the messages will come again", "error", err)
 	}

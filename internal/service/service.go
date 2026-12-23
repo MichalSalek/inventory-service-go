@@ -82,7 +82,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 	defer stopRelay()
 	var jobsDone, relayDone sync.WaitGroup
 	relayDone.Go(func() { relay.Run(relaying) })
-	jobsDone.Go(func() { every(jobs, pruneEvery, func() { report(log, "prune", outbox.Prune(background, pool)) }) })
+	jobsDone.Go(func() { every(jobs, pruneEvery, func() { report(log, "prune", outbox.Prune(jobs, pool)) }) })
 	jobsDone.Go(func() {
 		every(jobs, measureEvery, func() {
 			measuring, cancel := context.WithTimeout(jobs, measureEvery)
