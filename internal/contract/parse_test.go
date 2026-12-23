@@ -45,11 +45,12 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"malformed trace context":           edit(`"key"`, `"traceparent":7,"key"`),
 		"timestamp without a fraction":      edit(`10:00:00.000Z`, `10:00:00Z`),
 		"the same field twice":              edit(`"key"`, `"key":"x","key"`),
+		"an earlier copy of another type":   edit(`"key"`, `"key":7,"key"`),
 		"zero price":                        edit(`"unitPriceCents":4900`, `"unitPriceCents":0`),
 		"nil UUID":                          edit(id, "00000000-0000-0000-0000-000000000000"),
 		"field of another event":            edit(`"payload":{`, `"payload":{"reason":5,`),
 		"broken text in an unknown field":   edit(`"key"`, `"colour":"\ud800","key"`),
-		"customer of 32 emoji":              edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 32)+`"`),
+		"customer of 64 emoji":              edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 64)+`"`),
 	} {
 		if _, err := Parse([]byte(message)); err != nil {
 			t.Errorf("%s: refused: %v", name, err)
@@ -67,7 +68,7 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"timestamp with a short hour":   edit(`T10:00:00.000Z`, `T9:00:00Z`),
 		"timestamp with a comma":        edit(`10:00:00.000Z`, `10:00:00,5Z`),
 		"timestamp on 30 February":      edit(`2026-12-23`, `2026-02-30`),
-		"customer of 33 emoji":          edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 33)+`"`),
+		"customer of 65 emoji":          edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 65)+`"`),
 		"timestamp with an offset":      edit(`10:00:00.000Z`, `10:00:00.000+01:00`),
 		"quantity of zero":              edit(`"quantity":2`, `"quantity":0`),
 		"quantity above the limit":      edit(`"quantity":2`, `"quantity":11`),

@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -91,7 +92,7 @@ func (a *api) putStock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Available *contract.Integer `json:"available"`
+		Available jsontext.Value `json:"available"`
 	}
 	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
 		fail(w, http.StatusBadRequest, "the body must be application/json")
@@ -105,17 +106,18 @@ func (a *api) putStock(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if body.Available == nil || *body.Available < 0 || *body.Available > maxStock {
+	available, err := contract.WholeNumber(body.Available)
+	if err != nil || available < 0 || available > maxStock {
 		fail(w, http.StatusBadRequest, "available must be a whole number from 0 to 1000000")
 		return
 	}
-	_, err := a.pool.Exec(r.Context(), `INSERT INTO stock (sku, available) VALUES ($1, $2)
-		ON CONFLICT (sku) DO UPDATE SET available = EXCLUDED.available`, sku, *body.Available)
+	_, err = a.pool.Exec(r.Context(), `INSERT INTO stock (sku, available) VALUES ($1, $2)
+		ON CONFLICT (sku) DO UPDATE SET available = EXCLUDED.available`, sku, available)
 	if err != nil {
 		a.broken(w, r, err)
 		return
 	}
-	answer(w, http.StatusOK, stock{sku, int(*body.Available)})
+	answer(w, http.StatusOK, stock{sku, int(available)})
 }
 
 // live says that the process answers. A failing database must not restart every pod.
@@ -152,7 +154,7 @@ func (a *api) broken(w http.ResponseWriter, r *http.Request, err error) {
 
 func pathSKU(w http.ResponseWriter, r *http.Request) (string, bool) {
 	sku := r.PathValue("sku")
-	if n := contract.Length(sku); n < 1 || n > 64 {
+	if n := utf8.RuneCountInString(sku); n < 1 || n > 64 {
 		fail(w, http.StatusBadRequest, "sku must have 1 to 64 characters")
 		return "", false
 	}
