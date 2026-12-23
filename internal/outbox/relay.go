@@ -36,11 +36,22 @@ type Relay struct {
 	publisher Publisher
 	batch     int
 	poll      time.Duration
+	wake      chan struct{}
 	log       *slog.Logger
 }
 
 func NewRelay(pool *pgxpool.Pool, publisher Publisher, log *slog.Logger) *Relay {
-	return &Relay{pool: pool, publisher: publisher, batch: 100, poll: 100 * time.Millisecond, log: log}
+	return &Relay{pool: pool, publisher: publisher, batch: 100, poll: 100 * time.Millisecond, wake: make(chan struct{}, 1), log: log}
+}
+
+// Wake makes the relay look at the table at once instead of after its pause. Call it after a commit
+// that wrote an event. A relay in another instance may hold the lock at that moment, and a process
+// may die right after the commit, so the polling stays; this only makes the common case fast.
+func (r *Relay) Wake() {
+	select {
+	case r.wake <- struct{}{}:
+	default: // one is waiting already, and the poll it starts will see this commit too
+	}
 }
 
 // PublishBatch publishes one batch and marks it as sent in the same transaction. A crash between
@@ -93,16 +104,18 @@ func (r *Relay) Run(ctx context.Context) {
 	for {
 		// A batch in progress is finished even when the service is stopping.
 		published, err := r.PublishBatch(context.WithoutCancel(ctx))
-		if err != nil {
+		wake, wait := r.wake, r.poll
+		switch {
+		case err != nil:
 			r.log.Error("relay failed", "error", err)
-		}
-		wait := r.poll
-		if published > 0 {
+			wake = nil // with the broker away, every new event would otherwise start the next attempt
+		case published > 0:
 			wait = 0
 		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-wake:
 		case <-time.After(wait):
 		}
 	}

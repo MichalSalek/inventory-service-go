@@ -19,18 +19,25 @@ import (
 
 const consumer = "inventory-reservations"
 
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	wake func()
+}
 
-func New(pool *pgxpool.Pool) *Service { return &Service{pool} }
+// New returns a service that calls wake after every commit that wrote an event to the outbox.
+func New(pool *pgxpool.Pool, wake func()) *Service { return &Service{pool, wake} }
 
 // Handle applies one event. Events of the platform that do not concern the stock are ignored.
 func (s *Service) Handle(ctx context.Context, event contract.Event) error {
 	switch data := event.Data.(type) {
 	case contract.OrderPlacedPayload:
 		_, err := s.Reserve(ctx, event.ID, data)
+		s.wake()
 		return err
 	case contract.OrderCancelledPayload:
-		return s.Release(ctx, event.ID, data.OrderID)
+		err := s.Release(ctx, event.ID, data.OrderID)
+		s.wake()
+		return err
 	case contract.OrderConfirmedPayload:
 		return s.Commit(ctx, event.ID, data.OrderID)
 	default:

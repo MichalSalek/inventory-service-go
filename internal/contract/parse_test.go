@@ -47,6 +47,9 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"the same field twice":              edit(`"key"`, `"key":"x","key"`),
 		"zero price":                        edit(`"unitPriceCents":4900`, `"unitPriceCents":0`),
 		"nil UUID":                          edit(id, "00000000-0000-0000-0000-000000000000"),
+		"field of another event":            edit(`"payload":{`, `"payload":{"reason":5,`),
+		"broken text in an unknown field":   edit(`"key"`, `"colour":"\ud800","key"`),
+		"customer of 32 emoji":              edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 32)+`"`),
 	} {
 		if _, err := Parse([]byte(message)); err != nil {
 			t.Errorf("%s: refused: %v", name, err)
@@ -61,6 +64,10 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"UUID without hyphens":          edit(id, strings.ReplaceAll(id, "-", "")),
 		"UUID with braces":              edit(id, "{"+id+"}"),
 		"timestamp without seconds":     edit(`10:00:00.000Z`, `10:00Z`),
+		"timestamp with a short hour":   edit(`T10:00:00.000Z`, `T9:00:00Z`),
+		"timestamp with a comma":        edit(`10:00:00.000Z`, `10:00:00,5Z`),
+		"timestamp on 30 February":      edit(`2026-12-23`, `2026-02-30`),
+		"customer of 33 emoji":          edit(`"c-1"`, `"`+strings.Repeat("\U0001F4A1", 33)+`"`),
 		"timestamp with an offset":      edit(`10:00:00.000Z`, `10:00:00.000+01:00`),
 		"quantity of zero":              edit(`"quantity":2`, `"quantity":0`),
 		"quantity above the limit":      edit(`"quantity":2`, `"quantity":11`),

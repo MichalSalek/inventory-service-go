@@ -54,12 +54,13 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 		return err
 	}
 	defer producer.Close()
+	relay := outbox.NewRelay(pool, producer, log)
 
 	consumer, err := messaging.NewConsumer(c.Kafka, producer, messaging.ConsumerConfig{
 		Group:       "inventory",
 		Topics:      []string{contract.OrdersTopic},
 		IsTransient: postgres.IsTransient,
-	}, reservation.New(pool).Handle, log)
+	}, reservation.New(pool, relay.Wake).Handle, log)
 	if err != nil {
 		return err
 	}
@@ -81,7 +82,6 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger) (err error) {
 	relaying, stopRelay := context.WithCancel(background)
 	defer stopJobs()
 	defer stopRelay()
-	relay := outbox.NewRelay(pool, producer, log)
 	var jobsDone, relayDone sync.WaitGroup
 	relayDone.Go(func() { relay.Run(relaying) })
 	jobsDone.Go(func() { every(jobs, pruneEvery, func() { report(log, "prune", prune(background, pool)) }) })

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -163,5 +164,29 @@ func TestPrunesOnlyWhatNobodyNeedsAnyMore(t *testing.T) {
 	}
 	if _, err := pool.Exec(t.Context(), `DELETE FROM outbox_event WHERE topic = $1`, topic); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAWokenRelayPublishesAtOnce(t *testing.T) {
+	topic := topicFor(t)
+	emptyOutbox(t)
+	relay := outbox.NewRelay(pool, newProducer(t), quiet)
+	ctx, stop := context.WithCancel(t.Context())
+	var done sync.WaitGroup
+	done.Go(func() { relay.Run(ctx) })
+	defer done.Wait()
+	defer stop()
+
+	// Twenty events one after another would take a second on average if each waited for the next poll.
+	started := time.Now()
+	for range 20 {
+		store(t, topic, confirmed(t))
+		relay.Wake()
+		for pending(t, topic) > 0 {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if took := time.Since(started); took > 500*time.Millisecond {
+		t.Errorf("20 events took %v", took)
 	}
 }

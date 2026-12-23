@@ -51,8 +51,7 @@ type Envelope struct {
 func (e Envelope) Kind() Kind { return Kind{e.Type, e.Version} }
 
 // Event is a message that passed Parse: the envelope and its payload, which is one of
-// OrderPlacedPayload, OrderConfirmedPayload, OrderCancelledPayload, or nil for an event of the
-// platform this service has no use for.
+// OrderPlacedPayload, OrderConfirmedPayload and OrderCancelledPayload.
 type Event struct {
 	Envelope
 	Data any

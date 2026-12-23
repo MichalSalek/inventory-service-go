@@ -40,7 +40,7 @@ func newOrder(lines ...contract.Item) contract.OrderPlacedPayload {
 // race runs the orders at the same moment and counts the outcomes.
 func race(t *testing.T, orders []contract.OrderPlacedPayload) map[reservation.Outcome]int {
 	t.Helper()
-	service := reservation.New(pool)
+	service := reservation.New(pool, func() {})
 	outcomes := make([]reservation.Outcome, len(orders))
 	start := make(chan struct{})
 	var group sync.WaitGroup
@@ -79,7 +79,7 @@ func TestTakesAllLinesOfAnOrderOrNone(t *testing.T) {
 	stock(t, "line-a", 5)
 	stock(t, "line-b", 1)
 	order := newOrder(contract.Item{SKU: "line-a", Quantity: 2}, contract.Item{SKU: "line-b", Quantity: 2})
-	outcome, err := reservation.New(pool).Reserve(t.Context(), uuid.NewV4().String(), order)
+	outcome, err := reservation.New(pool, func() {}).Reserve(t.Context(), uuid.NewV4().String(), order)
 	if err != nil || outcome != reservation.Rejected {
 		t.Fatalf("got %s, %v", outcome, err)
 	}
@@ -112,7 +112,7 @@ func TestDoesNotDeadlockOnOrdersThatListProductsInOppositeOrder(t *testing.T) {
 
 func TestAppliesEveryMessageOnce(t *testing.T) {
 	stock(t, "redelivered", 3)
-	service := reservation.New(pool)
+	service := reservation.New(pool, func() {})
 	order := newOrder(contract.Item{SKU: "redelivered", Quantity: 2})
 	placed := uuid.NewV4().String()
 	for i, want := range []reservation.Outcome{reservation.Reserved, reservation.Duplicate} {
@@ -144,7 +144,7 @@ func TestSaysWhyAnOrderWasRejected(t *testing.T) {
 	stock(t, "sold-out", 0)
 	for sku, want := range map[string]contract.Reason{"sold-out": contract.OutOfStock, "never-heard-of": contract.UnknownSKU} {
 		order := newOrder(contract.Item{SKU: sku, Quantity: 1})
-		if _, err := reservation.New(pool).Reserve(t.Context(), uuid.NewV4().String(), order); err != nil {
+		if _, err := reservation.New(pool, func() {}).Reserve(t.Context(), uuid.NewV4().String(), order); err != nil {
 			t.Fatal(err)
 		}
 		var got string

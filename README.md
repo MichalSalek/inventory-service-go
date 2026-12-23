@@ -37,7 +37,7 @@ flowchart LR
 - **One conditional `UPDATE` per product**, `available >= quantity` in its `WHERE`. There is no read before the write, so there is no moment in which two buyers see the same last unit.
 - **One goroutine per partition.** Orders are handled in parallel, the events of one order never overtake each other. A failing message waits in its own goroutine; the poll loop only pauses fetching for a partition whose queue has grown too long.
 - **An outage is not a bad message.** While PostgreSQL is away, messages wait as long as it takes. A message that can never succeed goes to the dead-letter topic with the reason.
-- **The relay publishes in insert order** under a PostgreSQL advisory lock, whichever instance holds it. The lock number is the one the TypeScript service uses, so a mixed pair still has one relay at work.
+- **The relay publishes in insert order**, as soon as something is committed, under a PostgreSQL advisory lock, whichever instance holds it. The lock number is the one the TypeScript service uses, so a mixed pair still has one relay at work.
 
 ## Run it
 
@@ -58,7 +58,7 @@ docker compose -f docker-compose.yml -f ../inventory-service-go/compose.platform
 npm run demo
 ```
 
-The demo of the platform then places its orders, declines a card, lets a payment time out and sells 10 units to 50 buyers, and every trace in Jaeger crosses from Node.js to Go and back.
+The demo of the platform then places its orders, declines a card, lets a payment time out and sells 10 units to 50 buyers, and the trace of every accepted order crosses from Node.js to Go and back.
 
 ## Decisions
 
@@ -72,7 +72,7 @@ The demo of the platform then places its orders, declines a card, lets a payment
 - `PUT /stock` has no authentication, as in the original.
 - There is an OpenAPI document at `/docs-json`, but no Swagger page.
 - Traces have no spans for single SQL statements; the original gets them from Prisma.
-- On Kubernetes, the charts of the platform would need the health check command of this image.
+- It has run in Docker Compose only. On Kubernetes the charts of the platform should need nothing but this image in `images.inventory`, which has not been tried.
 
 ## License
 

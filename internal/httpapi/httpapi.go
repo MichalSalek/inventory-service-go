@@ -11,11 +11,11 @@ import (
 	"mime"
 	"net/http"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/MichalSalek/inventory-service-go/internal/contract"
 	"github.com/MichalSalek/inventory-service-go/internal/telemetry"
 )
 
@@ -91,13 +91,13 @@ func (a *api) putStock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Available *int `json:"available"`
+		Available *contract.Integer `json:"available"`
 	}
 	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
 		fail(w, http.StatusBadRequest, "the body must be application/json")
 		return
 	}
-	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxBody), &body); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxBody), &body, contract.Lenient); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			fail(w, http.StatusRequestEntityTooLarge, "request entity too large")
 			return
@@ -115,7 +115,7 @@ func (a *api) putStock(w http.ResponseWriter, r *http.Request) {
 		a.broken(w, r, err)
 		return
 	}
-	answer(w, http.StatusOK, stock{sku, *body.Available})
+	answer(w, http.StatusOK, stock{sku, int(*body.Available)})
 }
 
 // live says that the process answers. A failing database must not restart every pod.
@@ -152,7 +152,7 @@ func (a *api) broken(w http.ResponseWriter, r *http.Request, err error) {
 
 func pathSKU(w http.ResponseWriter, r *http.Request) (string, bool) {
 	sku := r.PathValue("sku")
-	if n := utf8.RuneCountInString(sku); n < 1 || n > 64 {
+	if n := contract.Length(sku); n < 1 || n > 64 {
 		fail(w, http.StatusBadRequest, "sku must have 1 to 64 characters")
 		return "", false
 	}
