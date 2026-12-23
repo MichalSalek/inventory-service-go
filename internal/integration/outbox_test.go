@@ -167,26 +167,24 @@ func TestPrunesOnlyWhatNobodyNeedsAnyMore(t *testing.T) {
 	}
 }
 
-func TestAWokenRelayPublishesAtOnce(t *testing.T) {
+func TestAWokenRelayDoesNotWaitForItsNextPoll(t *testing.T) {
 	topic := topicFor(t)
 	emptyOutbox(t)
 	relay := outbox.NewRelay(pool, newProducer(t), quiet)
+	relay.Poll = time.Hour
 	ctx, stop := context.WithCancel(t.Context())
 	var done sync.WaitGroup
 	done.Go(func() { relay.Run(ctx) })
 	defer done.Wait()
 	defer stop()
 
-	// Twenty events one after another would take a second on average if each waited for the next poll.
-	started := time.Now()
-	for range 20 {
+	for range 3 {
 		store(t, topic, confirmed(t))
 		relay.Wake()
-		for pending(t, topic) > 0 {
-			time.Sleep(time.Millisecond)
+		for deadline := time.Now().Add(20 * time.Second); pending(t, topic) > 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the event is still waiting")
+			}
 		}
-	}
-	if took := time.Since(started); took > 500*time.Millisecond {
-		t.Errorf("20 events took %v", took)
 	}
 }

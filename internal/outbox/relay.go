@@ -35,13 +35,14 @@ type Relay struct {
 	pool      *pgxpool.Pool
 	publisher Publisher
 	batch     int
-	poll      time.Duration
-	wake      chan struct{}
-	log       *slog.Logger
+	// Poll is the pause between looks at the table when nobody calls Wake.
+	Poll time.Duration
+	wake chan struct{}
+	log  *slog.Logger
 }
 
 func NewRelay(pool *pgxpool.Pool, publisher Publisher, log *slog.Logger) *Relay {
-	return &Relay{pool: pool, publisher: publisher, batch: 100, poll: 100 * time.Millisecond, wake: make(chan struct{}, 1), log: log}
+	return &Relay{pool: pool, publisher: publisher, batch: 100, Poll: 100 * time.Millisecond, wake: make(chan struct{}, 1), log: log}
 }
 
 // Wake makes the relay look at the table at once instead of after its pause. Call it after a commit
@@ -104,7 +105,7 @@ func (r *Relay) Run(ctx context.Context) {
 	for {
 		// A batch in progress is finished even when the service is stopping.
 		published, err := r.PublishBatch(context.WithoutCancel(ctx))
-		wake, wait := r.wake, r.poll
+		wake, wait := r.wake, r.Poll
 		switch {
 		case err != nil:
 			r.log.Error("relay failed", "error", err)
