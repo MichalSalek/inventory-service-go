@@ -9,7 +9,7 @@ Przy każdym zamówieniu trzeba sprawdzić, czy wystarczy towaru, także wtedy, 
 **Co wyszło** z porównania z oryginałem, opisanego w [one-service-many-languages](https://github.com/MichalSalek/one-service-many-languages/blob/main/README.pl.md):
 
 - Obie wersje przechodzą jeden zestaw testów, który nie wie, w jakim języku jest usługa.
-- Wersja w Go obsługuje około 3,5 raza więcej zamówień na sekundę, zużywa jedną trzecią czasu procesora na zamówienie i jedną piątą pamięci.
+- Wersja w Go obsługuje prawie cztery razy więcej zamówień na sekundę, zużywa jedną trzecią czasu procesora na zamówienie i jedną piątą pamięci.
 - Na Kubernetesie zastąpiła oryginał i oddała mu miejsce, podczas gdy klienci złożyli 658 zamówień. Każde zostało potwierdzone i opłacone dokładnie raz ([surowy wynik](https://github.com/MichalSalek/one-service-many-languages/blob/main/results/2026-12-23-cluster.json)).
 
 To projekt do portfolio, nieużywany na produkcji. Kod napisali agenci kodujący według moich wymagań, a jego działanie sprawdzają testy wymienione niżej.
