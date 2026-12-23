@@ -1,0 +1,47 @@
+# The service with a PostgreSQL and a Kafka of its own. Local use only: fixed passwords, plain-text
+# Kafka, every port on localhost.
+name: inventory-service-go
+
+services:
+  postgres:
+    image: postgres:17.12
+    environment: { POSTGRES_USER: inventory, POSTGRES_PASSWORD: inventory }
+    healthcheck: { test: [CMD, pg_isready, -U, inventory], interval: 2s, retries: 30 }
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: [CMD-SHELL, "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 5s
+      retries: 30
+
+  migrate:
+    build: .
+    image: inventory-service-go:local
+    command: [migrate]
+    environment: &environment
+      DATABASE_URL: postgresql://inventory:inventory@postgres:5432/inventory
+      KAFKA_BROKERS: kafka:9092
+    depends_on: { postgres: { condition: service_healthy } }
+
+  inventory:
+    image: inventory-service-go:local
+    environment: *environment
+    ports: ["127.0.0.1:${INVENTORY_PORT:-3002}:3002"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      kafka: { condition: service_healthy }
+    healthcheck: { test: [CMD, /inventory, healthcheck], interval: 3s, retries: 40 }

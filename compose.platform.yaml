@@ -1,0 +1,12 @@
+# Puts this service in place of the TypeScript one. Run in ecommerce-order-platform, with both
+# repositories in the same folder:
+#
+#   docker compose -f docker-compose.yml -f ../inventory-service-go/compose.platform.yaml up --build --detach --wait
+#   npm run demo
+#
+# Everything else stays: the variables, the port, the database and the migrations of the platform.
+services:
+  inventory:
+    build: !override { context: ../inventory-service-go }
+    image: inventory-service-go:local
+    healthcheck: { test: [CMD, /inventory, healthcheck] }

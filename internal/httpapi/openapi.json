@@ -1,0 +1,60 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "inventory", "description": "Stock levels and reservations", "version": "1.0" },
+  "paths": {
+    "/stock/{sku}": {
+      "parameters": [
+        { "name": "sku", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 64 } }
+      ],
+      "get": {
+        "summary": "Read the stock level of a product",
+        "responses": {
+          "200": { "description": "The level", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Stock" } } } },
+          "404": { "description": "No such product", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+        }
+      },
+      "put": {
+        "summary": "Set the stock level of a product",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["available"],
+                "properties": { "available": { "type": "integer", "minimum": 0, "maximum": 1000000 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "The new level", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Stock" } } } },
+          "400": { "description": "Invalid SKU or body", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Ready: the database answers and the consumer has joined its group",
+        "responses": { "200": { "description": "Ready" }, "503": { "description": "Not ready" } }
+      }
+    },
+    "/health/live": {
+      "get": { "summary": "Alive: the process answers", "responses": { "200": { "description": "Alive" } } }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Stock": {
+        "type": "object",
+        "required": ["sku", "available"],
+        "properties": { "sku": { "type": "string" }, "available": { "type": "integer" } }
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["statusCode", "message"],
+        "properties": { "statusCode": { "type": "integer" }, "error": { "type": "string" }, "message": {} }
+      }
+    }
+  }
+}
