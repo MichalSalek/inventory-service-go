@@ -16,7 +16,7 @@ import (
 // The package uses encoding/json/v2 on purpose: version 1 matches field names without regard to
 // case, so it would accept {"OrderId": ...}, which the TypeScript services refuse.
 func Parse(value []byte) (Event, error) {
-	if !jsontext.Value(value).IsValid() {
+	if !jsontext.Value(value).IsValid(repeatedNames) {
 		return Event{}, fmt.Errorf("%w: message value is not JSON", ErrContract)
 	}
 	var raw struct {
@@ -29,7 +29,7 @@ func Parse(value []byte) (Event, error) {
 		Payload     jsontext.Value `json:"payload"`
 		Traceparent jsontext.Value `json:"traceparent"`
 	}
-	if err := json.Unmarshal(value, &raw); err != nil {
+	if err := json.Unmarshal(value, &raw, repeatedNames); err != nil {
 		return Event{}, fmt.Errorf("%w: invalid envelope: %v", ErrContract, err)
 	}
 	c := checker{}
@@ -74,7 +74,7 @@ func parsePayload(kind Kind, value jsontext.Value) (any, error) {
 	default:
 		return nil, fmt.Errorf("unknown event %s", kind)
 	}
-	if err := json.Unmarshal(value, &raw); err != nil {
+	if err := json.Unmarshal(value, &raw, repeatedNames); err != nil {
 		return nil, fmt.Errorf("invalid %s payload: %v", kind, err)
 	}
 	c := checker{}
@@ -113,6 +113,9 @@ func parsePayload(kind Kind, value jsontext.Value) (any, error) {
 	}
 	return data, nil
 }
+
+// JSON.parse keeps the last of two members with the same name; the default here is to refuse them.
+var repeatedNames = jsontext.AllowDuplicateNames(true)
 
 // integer accepts every spelling of a whole number that JavaScript reads as one, such as 2.0 and
 // 2e3. Decoding into an int would refuse them.
@@ -179,11 +182,8 @@ func (c *checker) timestamp(field string, value *string) string {
 		c.fail(field, "is missing")
 		return ""
 	}
-	for _, layout := range []string{"2006-01-02T15:04:05Z", "2006-01-02T15:04Z"} {
-		if _, err := time.Parse(layout, *value); err == nil {
-			return *value
-		}
+	if _, err := time.Parse("2006-01-02T15:04:05Z", *value); err != nil {
+		c.fail(field, "is not a UTC timestamp")
 	}
-	c.fail(field, "is not a UTC timestamp")
-	return ""
+	return *value
 }

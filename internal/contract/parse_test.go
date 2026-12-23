@@ -43,7 +43,8 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"whole number with an exponent":     edit(`"totalCents":9800`, `"totalCents":98e2`),
 		"unknown field":                     edit(`"key"`, `"colour":"red","key"`),
 		"malformed trace context":           edit(`"key"`, `"traceparent":7,"key"`),
-		"timestamp without seconds":         edit(`10:00:00.000Z`, `10:00Z`),
+		"timestamp without a fraction":      edit(`10:00:00.000Z`, `10:00:00Z`),
+		"the same field twice":              edit(`"key"`, `"key":"x","key"`),
 		"zero price":                        edit(`"unitPriceCents":4900`, `"unitPriceCents":0`),
 		"nil UUID":                          edit(id, "00000000-0000-0000-0000-000000000000"),
 	} {
@@ -59,6 +60,7 @@ func TestParseDrawsTheLineWhereTheOtherServicesDo(t *testing.T) {
 		"unknown version":               edit(`"version":1`, `"version":2`),
 		"UUID without hyphens":          edit(id, strings.ReplaceAll(id, "-", "")),
 		"UUID with braces":              edit(id, "{"+id+"}"),
+		"timestamp without seconds":     edit(`10:00:00.000Z`, `10:00Z`),
 		"timestamp with an offset":      edit(`10:00:00.000Z`, `10:00:00.000+01:00`),
 		"quantity of zero":              edit(`"quantity":2`, `"quantity":0`),
 		"quantity above the limit":      edit(`"quantity":2`, `"quantity":11`),
