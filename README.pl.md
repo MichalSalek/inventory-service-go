@@ -58,7 +58,9 @@ docker compose -f docker-compose.yml -f ../inventory-service-go/compose.platform
 npm run demo
 ```
 
-Demo platformy składa wtedy zamówienia, pokazuje odrzuconą kartę i płatność, której czas minął, a potem próbuje sprzedać 10 sztuk pięćdziesięciu osobom. Ślad każdego przyjętego zamówienia przechodzi w Jaegerze z Node.js do Go i z powrotem.
+Demo platformy składa zamówienia, pokazuje odrzuconą kartę i płatność, której czas minął, a potem próbuje sprzedać 10 sztuk pięćdziesięciu osobom. Ślad każdego przyjętego zamówienia przechodzi w Jaegerze z Node.js do Go i z powrotem.
+
+Na Kubernetesie obraz zastępuje oryginał przez [rolling update](scripts/replace.sh), a [workflow platform](.github/workflows/platform.yml) robi to w obie strony, podczas gdy zamówienia wciąż napływają. Pierwszy przebieg jest [zapisany](https://github.com/MichalSalek/one-service-many-languages/blob/main/results/2026-12-23-cluster.json): 658 zamówień, każde potwierdzone i opłacone dokładnie raz.
 
 ## Decyzje
 
@@ -72,7 +74,6 @@ Demo platformy składa wtedy zamówienia, pokazuje odrzuconą kartę i płatnoś
 - `PUT /stock` nie ma uwierzytelniania, tak jak w oryginale.
 - Dokument OpenAPI jest pod `/docs-json`, ale nie ma strony Swagger.
 - Ślady nie mają osobnych spanów dla zapytań SQL; oryginał dostaje je z Prismy.
-- Usługa działała dotąd tylko w Docker Compose. Na Kubernetesie powinno wystarczyć podanie tego obrazu w `images.inventory` w chartach platformy, ale nie zostało to sprawdzone.
 
 ## Licencja
 

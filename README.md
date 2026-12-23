@@ -58,7 +58,9 @@ docker compose -f docker-compose.yml -f ../inventory-service-go/compose.platform
 npm run demo
 ```
 
-The demo of the platform then places its orders, declines a card, lets a payment time out and sells 10 units to 50 buyers, and the trace of every accepted order crosses from Node.js to Go and back.
+The demo of the platform places its orders, declines a card, lets a payment time out and sells 10 units to 50 buyers, and the trace of every accepted order crosses from Node.js to Go and back.
+
+On Kubernetes the image takes the place of the original by a [rolling update](scripts/replace.sh), and the [platform workflow](.github/workflows/platform.yml) does that both ways while orders keep coming. The first run is [recorded](https://github.com/MichalSalek/one-service-many-languages/blob/main/results/2026-12-23-cluster.json): 658 orders, each confirmed and paid once.
 
 ## Decisions
 
@@ -72,7 +74,6 @@ The demo of the platform then places its orders, declines a card, lets a payment
 - `PUT /stock` has no authentication, as in the original.
 - There is an OpenAPI document at `/docs-json`, but no Swagger page.
 - Traces have no spans for single SQL statements; the original gets them from Prisma.
-- It has run in Docker Compose only. On Kubernetes the charts of the platform should need nothing but this image in `images.inventory`, which has not been tried.
 
 ## License
 
