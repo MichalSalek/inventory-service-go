@@ -12,7 +12,7 @@ When an order is placed, the shop has to decide whether it gets its stock, also 
 - The Go version handles almost four times as many orders a second, with a third of the CPU time per order and a fifth of the memory.
 - On Kubernetes it replaced the original and gave the place back while 658 orders were placed. Each was confirmed and paid once ([raw result](https://github.com/MichalSalek/one-service-many-languages/blob/main/results/2026-12-23-cluster.json)).
 
-It is a portfolio project and runs nowhere in production. Coding agents wrote the code to my requirements; the tests listed below show what has been verified.
+Coding agents wrote the code to my requirements; the tests listed below show what has been verified.
 
 ## Where to look
 
